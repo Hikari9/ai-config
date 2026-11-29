@@ -18,6 +18,21 @@ MAX_REQ = 20000
 EOT, RS = b"\x04", b"\x1e"
 
 
+def reap():
+    """Collect exited children (hook.main leaves some behind as zombies).
+
+    Called only between requests: requests run one at a time, so no subprocess.run is waiting on a
+    child here. WNOHANG leaves still-running children alone.
+    """
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            return
+        if pid == 0:
+            return
+
+
 def load(bootstrap):
     # same setup as te_bootstrap.main() for mode == hook
     sys.path.insert(0, os.path.dirname(os.path.abspath(bootstrap)))
@@ -51,6 +66,7 @@ def serve(sock_path, bootstrap):
         try:
             conn, _ = srv.accept()
         except socket.timeout:
+            reap()
             if os.path.getmtime(bootstrap) != mtime:
                 break
             continue
@@ -69,6 +85,7 @@ def serve(sock_path, bootstrap):
             pass
         finally:
             conn.close()
+            reap()
     try:
         os.unlink(sock_path)
     except OSError:
