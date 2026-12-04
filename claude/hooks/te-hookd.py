@@ -118,8 +118,13 @@ def handle(hook, raw, devnull):
         pass
     finally:
         sys.stderr = real_stderr
+        try:
+            os.chdir("/")  # never keep a worktree busy between calls (12-04: held an Office worktree)
+        except OSError:
+            pass
     return out.getvalue().encode("utf-8") or b"{}\n"
 
 
 if __name__ == "__main__":
+    os.chdir("/")
     serve(sys.argv[2], sys.argv[1])

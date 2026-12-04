@@ -9,6 +9,7 @@
 # "skip" would disable the hook. hook-gate.test.sh enforces this against the real guard.
 #   keyguard : rock-key-guard.mjs   (Bash / Read / Grep / mcp__rock-mcp__*)
 #   ship     : trail pre-bash       (commit/push/gh pr, skills, keep, timeout, trail hook scripts, gate files)
+#   trailrepo: trail pre-edit / post-edit (repo has .trail/ up the tree, or personal trail notes for its origin)
 #   nooffice : run unless this is an Office executor (OFFICE_DISPATCH_ID set)
 profile=$1; shift
 IFS= read -r -d '' payload || true
@@ -38,6 +39,21 @@ case $profile in
       [[ -e $f ]] && run "$@"
       break
     done
+    exit 0 ;;
+  trailrepo)
+    # trail pre-edit / post-edit act only where trail keeps notes (learningsOnTouch -> keepsNotes) or the repo is wired
+    # (.trail/ up the tree). Superset: run if a .trail dir is found walking up from the project dir, or this checkout's
+    # origin has a personal notes dir under ~/.trail/repos/<host>/<owner>/<repo>. Office worktrees of unwired repos skip.
+    d=${CLAUDE_PROJECT_DIR:-}
+    if [[ -z $d ]]; then c=${payload#*'"cwd":"'}; [[ $c != "$payload" ]] && d=${c%%'"'*}; fi
+    [[ -n $d && -d $d ]] || run "$@"
+    p=$d
+    while [[ -n $p && $p != / && $p != "$HOME" ]]; do [[ -d $p/.trail ]] && run "$@"; p=${p%/*}; done
+    u=$(git -C "$d" config --get remote.origin.url 2>/dev/null) || u=
+    if [[ -n $u ]]; then
+      u=${u%.git}; u=${u#*://}; u=${u#*@}; u=${u/://}
+      [[ -d ${TRAIL_HOME:-$HOME/.trail}/repos/$u ]] && run "$@"
+    fi
     exit 0 ;;
   *) run "$@" ;;
 esac
