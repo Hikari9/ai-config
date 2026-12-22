@@ -34,7 +34,17 @@ case $profile in
     case $ti in
       *commit*|*push*|*gh*pr*|*skills*|*keep*|*timeout*|*hook*|*.claude/helpers*|*claude/*.js*) run "$@" ;;
     esac
-    # a live gate file for any session means the skills guard may act
+    # a live gate file for this session means the skills guard may act (trail pre-bash.js gateFilePathFast reads only
+    # its own session's file). Listing the whole sessions folder cost 80 ms of CPU per Bash call at 37,000 files, so
+    # that is only the fallback for a payload whose session id can not be read or is not a plain name.
+    head=${payload%%'"tool_input"'*}; id=${head#*'"session_id":"'}
+    if [[ $id != "$head" ]]; then
+      id=${id%%'"'*}
+      if [[ $id =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$ ]]; then
+        [[ -e ${TRAIL_HOME:-$HOME/.trail}/sessions/$id.gate.json ]] && run "$@"
+        exit 0
+      fi
+    fi
     for f in "${TRAIL_HOME:-$HOME/.trail}"/sessions/*.gate.json; do
       [[ -e $f ]] && run "$@"
       break
